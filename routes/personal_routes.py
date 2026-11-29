@@ -5,6 +5,7 @@ import logging
 import uuid
 from typing import List, Tuple
 from fastapi import APIRouter, HTTPException, Query, Request, UploadFile, File, Depends
+from fastapi.responses import JSONResponse
 from src.request_models import DirectoryRequest
 from core.constants import BASE_DIR, PERSONAL_DIR
 from src.rag_singleton import get_rag_manager
@@ -45,6 +46,14 @@ def _unique_personal_upload_path(upload_dir: str, original_name: str | None) -> 
     if os.path.commonpath([file_path, upload_abs]) != upload_abs:
         raise ValueError("Unsafe upload filename")
     return file_path, filename, safe_name
+
+
+def personal_error(message: str, status_code: int = 500, **extra):
+    """JSON error for one personal route. Exception text stays in the log."""
+    payload = {"error": message}
+    payload.update(extra)
+    return JSONResponse(status_code=status_code, content=payload)
+
 
 def setup_personal_routes(personal_docs_manager, rag_manager, rag_available):
     """
@@ -146,9 +155,9 @@ def setup_personal_routes(personal_docs_manager, rag_manager, rag_available):
                 
         except HTTPException:
             raise
-        except Exception as e:
-            logger.error(f"Error adding directory to RAG: {e}")
-            raise HTTPException(500, f"Failed to add directory: {str(e)}")
+        except Exception:
+            logger.exception("Error adding directory to RAG")
+            return personal_error("Failed to add directory")
     
     @router.delete("/remove_directory")
     async def remove_directory_from_rag(directory: str = Query(...), owner: str = Depends(require_user), _admin: None = Depends(require_admin)):
