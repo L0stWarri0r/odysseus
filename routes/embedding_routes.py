@@ -7,6 +7,7 @@ import logging
 import asyncio
 from pathlib import Path
 from fastapi import APIRouter, HTTPException, Form, Depends
+from fastapi.responses import JSONResponse
 from core.constants import BASE_DIR
 from core.middleware import require_admin
 
@@ -98,6 +99,13 @@ def _save_custom_endpoint(data: dict):
     Path(_ENDPOINT_FILE).write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 
+def embedding_error(message: str, status_code: int = 500, **extra):
+    """JSON error for one embedding route. Exception text stays in the log."""
+    payload = {"error": message}
+    payload.update(extra)
+    return JSONResponse(status_code=status_code, content=payload)
+
+
 def setup_embedding_routes():
     router = APIRouter(prefix="/api/embeddings", dependencies=[Depends(require_admin)])
 
@@ -168,9 +176,11 @@ def setup_embedding_routes():
                 lambda: TextEmbedding(model_name=model_name, cache_dir=cache),
             )
             return {"status": "downloaded", "model": model_name}
-        except Exception as e:
-            logger.error(f"Failed to download {model_name}: {e}")
-            raise HTTPException(500, f"Download failed: {str(e)}")
+        except HTTPException:
+            raise
+        except Exception:
+            logger.exception("Error downloading embedding model")
+            return embedding_error("Download failed")
         finally:
             _downloading.pop(model_name, None)
 
