@@ -7,6 +7,7 @@ import logging
 import asyncio
 from pathlib import Path
 from fastapi import APIRouter, HTTPException, Form, Depends
+from fastapi.responses import JSONResponse
 from core.constants import BASE_DIR
 from core.middleware import require_admin
 
@@ -96,6 +97,11 @@ def _load_custom_endpoint() -> dict:
 def _save_custom_endpoint(data: dict):
     Path(_ENDPOINT_FILE).parent.mkdir(parents=True, exist_ok=True)
     Path(_ENDPOINT_FILE).write_text(json.dumps(data, indent=2), encoding="utf-8")
+
+
+def embedding_error(message: str, status_code: int = 500, **extra):
+    payload = {"error": message, **extra}
+    return JSONResponse(status_code=status_code, content=payload)
 
 
 def setup_embedding_routes():
@@ -264,8 +270,11 @@ def setup_embedding_routes():
                 timeout=10,
             )
             resp.raise_for_status()
-        except Exception as e:
-            raise HTTPException(400, f"Endpoint unreachable: {e}")
+        except HTTPException:
+            raise
+        except Exception:
+            logger.exception("Error reaching embedding endpoint")
+            return embedding_error("Endpoint unreachable", status_code=400)
 
         # Persist and set in environment for immediate use
         data = {"url": url}
