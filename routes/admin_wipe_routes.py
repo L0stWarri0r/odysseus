@@ -14,6 +14,7 @@ import logging
 import os
 import shutil
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import JSONResponse
 
 from core.middleware import require_admin
 from core.database import (
@@ -60,6 +61,11 @@ def _rmtree_quiet(path: str):
             shutil.rmtree(path)
         except OSError as e:
             logger.warning(f"Could not remove {path}: {e}")
+
+
+def wipe_error(message: str, status_code: int = 500, **extra):
+    payload = {"error": message, **extra}
+    return JSONResponse(status_code=status_code, content=payload)
 
 
 def setup_admin_wipe_routes(session_manager):
@@ -166,10 +172,10 @@ def setup_admin_wipe_routes(session_manager):
             raise HTTPException(400, f"Unknown wipe kind: {kind!r}")
         except HTTPException:
             raise
-        except Exception as e:
+        except Exception:
             db.rollback()
             logger.exception(f"Wipe {kind} failed")
-            raise HTTPException(500, f"Wipe {kind} failed: {e}")
+            return wipe_error("Wipe failed")
         finally:
             db.close()
 
