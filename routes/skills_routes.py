@@ -12,6 +12,7 @@ import re
 from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from services.memory.skills import SkillsManager
@@ -1065,6 +1066,11 @@ async def run_scheduled_skill_audit(skills_manager: SkillsManager,
     return {"status": "done", "total": len(names), "results": job.get("results", [])}
 
 
+def skill_error(message: str, status_code: int = 500, **extra):
+    payload = {"error": message, **extra}
+    return JSONResponse(status_code=status_code, content=payload)
+
+
 def setup_skills_routes(skills_manager: SkillsManager) -> APIRouter:
     router = APIRouter(prefix="/api/skills", tags=["skills"])
 
@@ -1459,8 +1465,11 @@ def setup_skills_routes(skills_manager: SkillsManager) -> APIRouter:
         _verify_owner(match, user)
         try:
             sk = Skill.from_markdown(new_content)
-        except Exception as e:
-            raise HTTPException(400, f"Could not parse SKILL.md: {e}")
+        except HTTPException:
+            raise
+        except Exception:
+            logger.exception("Error parsing SKILL.md")
+            return skill_error("Could not parse SKILL.md", status_code=400)
         # Never rename on save: a changed `name` in the markdown would move
         # the skill dir (update_skill) and orphan the original id, so a later
         # delete 404s (#1333). Pin to the stored name, like _apply_skill_md.
