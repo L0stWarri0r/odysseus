@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Dict, Any, AsyncGenerator, List
 
 from fastapi import APIRouter, Request, HTTPException, Form, Query
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import ValidationError
 
 from core.models import ChatMessage
@@ -230,6 +230,11 @@ def _recover_empty_session_model(sess, session_id: str, owner: str | None = None
         db.close()
 
 
+def chat_error(message: str, status_code: int = 500, **extra):
+    payload = {"error": message, **extra}
+    return JSONResponse(status_code=status_code, content=payload)
+
+
 def setup_chat_routes(
     session_manager,
     chat_handler,
@@ -366,12 +371,14 @@ def setup_chat_routes(
             if request.headers.get("content-type", "").startswith("application/json"):
                 try:
                     body = await request.json()
-                except json.JSONDecodeError as e:
-                    raise HTTPException(400, f"Invalid JSON: {e}")
+                except json.JSONDecodeError:
+                    logger.exception("Error decoding chat JSON")
+                    return chat_error("Invalid JSON", status_code=400)
         except HTTPException:
             raise
-        except Exception as e:
-            raise HTTPException(400, f"Request parsing error: {e}")
+        except Exception:
+            logger.exception("Error parsing chat request")
+            return chat_error("Request parsing error", status_code=400)
 
         # Stash the user's UTC offset (in minutes east of UTC) from the
         # frontend so tools like manage_notes interpret natural-language
