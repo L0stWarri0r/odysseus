@@ -2,9 +2,15 @@
 """STT API routes — multi-provider (local Whisper, API endpoint, browser)."""
 
 from fastapi import APIRouter, HTTPException, UploadFile, File
+from fastapi.responses import JSONResponse
 import logging
 
 logger = logging.getLogger(__name__)
+
+
+def stt_error(message: str, status_code: int = 500, **extra):
+    payload = {"error": message, **extra}
+    return JSONResponse(status_code=status_code, content=payload)
 
 
 def setup_stt_routes(stt_service):
@@ -16,9 +22,11 @@ def setup_stt_routes(stt_service):
         """Get STT service statistics"""
         try:
             return stt_service.get_stats()
-        except Exception as e:
-            logger.error(f"Failed to get STT stats: {e}")
-            raise HTTPException(status_code=500, detail=str(e))
+        except HTTPException:
+            raise
+        except Exception:
+            logger.exception("Error reading STT stats")
+            return stt_error("Failed to get STT stats", status_code=500)
 
     @router.post("/transcribe")
     async def transcribe_audio(file: UploadFile = File(...)):
