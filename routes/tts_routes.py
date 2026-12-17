@@ -4,7 +4,7 @@ TTS API routes — multi-provider (local Kokoro, API endpoint, browser).
 """
 
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 import logging
 
@@ -13,6 +13,10 @@ logger = logging.getLogger(__name__)
 class TTSRequest(BaseModel):
     text: str
     format: str = "audio"  # "audio" or "base64"
+
+def tts_error(message: str, status_code: int = 500, **extra):
+    payload = {"error": message, **extra}
+    return JSONResponse(status_code=status_code, content=payload)
 
 def setup_tts_routes(tts_service):
     """Setup TTS routes with the provided TTS service"""
@@ -80,8 +84,10 @@ def setup_tts_routes(tts_service):
         try:
             tts_service.clear_cache()
             return {"success": True, "message": "Cache cleared"}
-        except Exception as e:
-            logger.error(f"Failed to clear cache: {e}")
-            raise HTTPException(status_code=500, detail=str(e))
+        except HTTPException:
+            raise
+        except Exception:
+            logger.exception("Error clearing TTS cache")
+            return tts_error("Failed to clear TTS cache", status_code=500)
 
     return router
